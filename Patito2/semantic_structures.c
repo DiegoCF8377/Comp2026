@@ -8,6 +8,7 @@
 #include "semantic_cube.h"
 #include "Hash.h"
 #include "PatitoParser.tab.h"
+#include "memory_manager.h"
 
 SemanticContext semantic_context;
 
@@ -21,22 +22,42 @@ static void semantic_error(const char *message, const char *name) {
 void init_semantic_context(void) {
     initializeHashMap(&semantic_context.global_variables);
     initializeHashMap(&semantic_context.functions);
+    initializeHashMap(&semantic_context.constants);
+
+    initialize_memory();
 
     semantic_context.current_function = NULL;
     semantic_context.semantic_errors = 0;
 }
 
+static DataType convert_data_type(int type) {
+
+    switch (type) {
+
+        case Tint:
+            return TYPE_INT;
+
+        case Tfloat:
+            return TYPE_FLOAT;
+
+        default:
+            return -1;
+    }
+}
 /* Crear una variable */
 void declare_variable(const char *name, int type) {
 
     struct hashMap* table;
+    MemorySegment segment;
 
     /* Determinar dónde se registra */
     if (semantic_context.current_function != NULL) {
+        segment = LOCAL;
         table = &semantic_context.current_function->variables;
         
     } else {
         table = &semantic_context.global_variables;
+        segment = GLOBAL;
     }
 
     /* Verificar duplicados a nivel local */
@@ -58,6 +79,20 @@ void declare_variable(const char *name, int type) {
     }
 
     variable->type = type;
+
+    /* Asignar dirección virtual */
+    DataType data_type = convert_data_type(type);
+
+    variable->address = allocate_memory(
+        segment,
+        data_type
+    );
+
+    if (variable->address == -1) {
+        free(variable);
+        semantic_error("No se pudo asignar memoria", name);
+        return;
+    }
 
     insert(table, name, variable);
 }
@@ -99,7 +134,13 @@ void begin_function(const char *name, int return_type) {
 
     function->return_type = return_type;
     function->registered = 0;
+    function->name = strdup(name);
 
+    function->start_quad = -1;
+
+    function->param_count = 0;
+
+    function->parameters = NULL;
     initializeHashMap(&function->variables);
 
     /* Intentar registrar la función */
@@ -124,12 +165,57 @@ void begin_function(const char *name, int return_type) {
 /* Registrar parámetros como variables locales */
 void declare_parameter(const char *name, int type) {
 
-    if (semantic_context.current_function == NULL) {
+    Function *function = semantic_context.current_function;
+
+    if (function == NULL) {
         semantic_error("Parámetro fuera de una función", name);
         return;
     }
 
+    /* Evitar parámetros duplicados. */
+    if (contains(&function->variables, name)) {
+        semantic_error("Parámetro duplicado", name);
+        return;
+    }
+
+    /* Registrar el parámetro como variable local. */
     declare_variable(name, type);
+
+    Variable *variable = search(&function->variables, name);
+
+    if (variable == NULL) {
+        return;
+    }
+
+    ParamNode *parameter = malloc(sizeof(ParamNode));
+
+    if (parameter == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    parameter->name = strdup(name);
+    parameter->type = type;
+    parameter->address = variable->address;
+    parameter->next = NULL;
+
+    /* Agregar al final para conservar el orden. */
+    if (function->parameters == NULL) {
+
+        function->parameters = parameter;
+
+    } else {
+
+        ParamNode *current = function->parameters;
+
+        while (current->next != NULL) {
+            current = current->next;
+        }
+
+        current->next = parameter;
+    }
+
+    function->param_count++;
 }
 
 /* Finalizar una función */
@@ -364,6 +450,9 @@ static const char *operator_to_string(int token) {
 void generate_temp(char *buffer, size_t size, int *temp_counter) {
     snprintf(buffer, size, "T%d", ++(*temp_counter));
 }
+int generate_temp_address(int type){
+    return allocate_memory(TEMPORAL, convert_data_type(type));
+}
 
 /* Guarda un operando y su tipo en sus respectivas pilas. */
 void push_expression_value(const char *operand, int type, Stack *operand_stack, Stack *type_stack) {
@@ -462,7 +551,14 @@ int reduce_pending_operation(Stack *operator_stack, QuadrupleList *quadruples, S
         return TYPE_ERROR;
     }
 
-    generate_temp(result_temp, sizeof(result_temp),temp_counter);
+   int temp_address = generate_temp_address(result_type);
+
+    snprintf(
+        result_temp,
+        sizeof(result_temp),
+        "%d",
+        temp_address
+    );
 
     quadruples_add(
         quadruples,
@@ -506,7 +602,14 @@ int apply_unary_minus(QuadrupleList *quadruples,Stack *operand_stack, Stack *typ
         return TYPE_ERROR;
     }
 
-    generate_temp(result_temp, sizeof(result_temp),temp_counter);
+    int temp_address = generate_temp_address(operand_type);
+
+    snprintf(
+        result_temp,
+        sizeof(result_temp),
+        "%d",
+        temp_address
+    );
 
     quadruples_add(
         quadruples,
@@ -543,14 +646,34 @@ void emit_print(QuadrupleList *quadruples,Stack *operand_stack, Stack *type_stac
 }
 
 /* Consume el resultado de una expresión y genera un cuádruplo RETURN. */
-void emit_return(QuadrupleList *quadruples, Stack *operand_stack, Stack *type_stack) {
+void emit_return(
+    QuadrupleList *quadruples,
+    Stack *operand_stack,
+    Stack *type_stack
+) {
     char *operand = NULL;
-    int type;
+    int expression_type;
 
-    if (!pop_expression_value(&operand, &type, operand_stack, type_stack)) {
+    if (!pop_expression_value(
+        &operand,
+        &expression_type,
+        operand_stack,
+        type_stack
+    )) {
         return;
     }
 
+    /* Validar el tipo de retorno. */
+    if (!validate_return(expression_type)) {
+        free(operand);
+        return;
+    }
+
+    /*
+     * RETURN:
+     *
+     * RETURN, dirección_valor, -, -
+     */
     quadruples_add(
         quadruples,
         "RETURN",
@@ -571,3 +694,445 @@ void discard_expression(Stack *operand_stack, Stack *type_stack) {
         free(operand);
     }
 }
+
+int get_variable_address(const char *name) {
+
+    Variable *variable = lookup_variable(name);
+
+    if (variable == NULL) {
+        semantic_error("Variable no declarada", name);
+        return -1;
+    }
+
+    return variable->address;
+}
+
+int get_constant_address(const char *value, int type) {
+
+    if (value == NULL) {
+        semantic_error("Constante inválida", "NULL");
+        return -1;
+    }
+
+    /*
+     * 1. Convertir el tipo del parser
+     *    al tipo del Memory Manager.
+     */
+    DataType data_type = convert_data_type(type);
+
+    if ((int)data_type < 0) {
+        semantic_error("Tipo de constante no soportado", value);
+        return -1;
+    }
+
+     //2. Construir una llave única.
+     
+
+    char key[128];
+
+    snprintf(
+        key,
+        sizeof(key),
+        "%s:%s",
+        (type == Tint) ? "INT" : "FLOAT",
+        value
+    );
+
+    /*
+     * 3. Buscar si la constante ya existe.
+     */
+
+    Constant *constant = search(
+        &semantic_context.constants,
+        key
+    );
+
+    if (constant != NULL) {
+
+        /* La constante ya existe. */
+        return constant->address;
+    }
+
+    /*
+     * 4. Crear una nueva constante.
+     */
+
+    constant = malloc(sizeof(Constant));
+
+    if (constant == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    constant->type = type;
+
+    /*
+     * 5. Solicitar una dirección virtual.
+     */
+
+    constant->address = allocate_memory(
+        CONSTANT,
+        data_type
+    );
+
+    if (constant->address == -1) {
+
+        free(constant);
+
+        semantic_error(
+            "No se pudo asignar memoria a la constante",
+            value
+        );
+
+        return -1;
+    }
+
+    /*
+     * 6. Registrar la constante en el HashMap.
+     */
+
+    insert(
+        &semantic_context.constants,
+        key,
+        constant
+    );
+
+    /*
+     * 7. Regresar la dirección virtual.
+     */
+
+    return constant->address;
+}
+
+void begin_function_call(
+    const char *name,
+    QuadrupleList *quadruples
+) {
+
+    Function *function = search(
+        &semantic_context.functions,
+        name
+    );
+
+    if (function == NULL) {
+        semantic_error("Función no declarada", name);
+    }
+
+    FunctionCallContext *context = malloc(
+        sizeof(FunctionCallContext)
+    );
+
+    if (context == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    context->function = function;
+    context->next_parameter = 0;
+
+    context->previous = semantic_context.function_call_stack;
+
+    semantic_context.function_call_stack = context;
+
+    if (function != NULL) {
+
+        quadruples_add(
+            quadruples,
+            "ERA",
+            name,
+            "-",
+            "-"
+        );
+    }
+}
+
+void emit_function_parameter(
+    QuadrupleList *quadruples,
+    Stack *operand_stack,
+    Stack *type_stack
+) {
+
+    FunctionCallContext *context =
+        semantic_context.function_call_stack;
+
+    if (context == NULL) {
+        semantic_error("Argumento fuera de una llamada", "");
+        discard_expression(operand_stack, type_stack);
+        return;
+    }
+
+    char *argument = NULL;
+    int argument_type;
+
+    if (!pop_expression_value(
+        &argument,
+        &argument_type,
+        operand_stack,
+        type_stack
+    )) {
+        return;
+    }
+
+    Function *function = context->function;
+
+    /*
+     * Si la función no existe, consumimos el argumento
+     * pero no podemos generar PARAM.
+     */
+    if (function == NULL) {
+        free(argument);
+        context->next_parameter++;
+        return;
+    }
+
+    /*
+     * Verificar que todavía exista un parámetro esperado.
+     */
+    if (context->next_parameter >= function->param_count) {
+
+        semantic_error(
+            "Cantidad de argumentos excedida",
+            function->name
+        );
+
+        free(argument);
+        context->next_parameter++;
+
+        return;
+    }
+
+    /*
+     * Obtener el parámetro correspondiente.
+     */
+    ParamNode *parameter = function->parameters;
+
+    for (int i = 0; i < context->next_parameter; i++) {
+        parameter = parameter->next;
+    }
+
+    if (parameter == NULL) {
+        semantic_error(
+            "No se encontró el parámetro esperado",
+            function->name
+        );
+
+        free(argument);
+        context->next_parameter++;
+
+        return;
+    }
+
+    /*
+     * Validar compatibilidad de tipos.
+     */
+    int result = semantic_cube_lookup(
+        parameter->type,
+        assign_op,
+        argument_type
+    );
+
+    if (result == TYPE_ERROR || argument_type == TYPE_ERROR) {
+
+        semantic_error(
+            "Tipo de argumento incompatible",
+            parameter->name
+        );
+
+        free(argument);
+        context->next_parameter++;
+
+        return;
+    }
+
+    /*
+     * Convertir el índice del parámetro a string.
+     */
+    char parameter_position[32];
+
+    snprintf(
+        parameter_position,
+        sizeof(parameter_position),
+        "%d",
+        context->next_parameter + 1
+    );
+
+    char parameter_address[32];
+
+    snprintf(
+        parameter_address,
+        sizeof(parameter_address),
+        "%d",
+        parameter->address
+    );
+
+    /*
+     * PARAM:
+     *
+     * PARAM, argumento, posición, dirección_destino
+     *
+     * Ejemplo:
+     * PARAM, 7000, 1, 3000
+     */
+    quadruples_add(
+        quadruples,
+        "PARAM",
+        argument,
+        parameter_position,
+        parameter_address
+    );
+
+    free(argument);
+
+    context->next_parameter++;
+}
+
+int finish_function_call(
+    QuadrupleList *quadruples,
+    Stack *operand_stack,
+    Stack *type_stack
+) {
+
+    FunctionCallContext *context =
+        semantic_context.function_call_stack;
+
+    if (context == NULL) {
+        semantic_error("Finalización de llamada inválida", "");
+        return TYPE_ERROR;
+    }
+
+    Function *function = context->function;
+
+    int result_type = TYPE_ERROR;
+
+    if (function != NULL) {
+
+        /*
+         * Verificar cantidad de argumentos.
+         */
+        if (context->next_parameter != function->param_count) {
+
+            semantic_error(
+                "Cantidad de argumentos incorrecta",
+                function->name
+            );
+
+        } else if (function->start_quad < 0) {
+
+            semantic_error(
+                "La función no tiene una dirección de inicio válida",
+                function->name
+            );
+
+        } else {
+
+            char start_address[32];
+
+            snprintf(
+                start_address,
+                sizeof(start_address),
+                "%d",
+                function->start_quad
+            );
+
+            /*
+             * Las funciones void no producen resultado.
+             */
+            if (function->return_type == Tvoid) {
+
+                quadruples_add(
+                    quadruples,
+                    "GOSUB",
+                    function->name,
+                    start_address,
+                    "-"
+                );
+
+                result_type = Tvoid;
+
+            } else {
+
+                /*
+                 * Crear temporal para almacenar el retorno.
+                 */
+                int temp_address = generate_temp_address(
+                    function->return_type
+                );
+
+                if (temp_address < 0) {
+
+                    semantic_error(
+                        "No se pudo asignar memoria al retorno",
+                        function->name
+                    );
+
+                } else {
+
+                    char temp[32];
+
+                    snprintf(
+                        temp,
+                        sizeof(temp),
+                        "%d",
+                        temp_address
+                    );
+
+                    /*
+                     * GOSUB:
+                     *
+                     * GOSUB, función, inicio, temporal
+                     */
+                    quadruples_add(
+                        quadruples,
+                        "GOSUB",
+                        function->name,
+                        start_address,
+                        temp
+                    );
+
+                    /*
+                     * El resultado de la llamada se convierte
+                     * en un operando de la expresión.
+                     */
+                    push_expression_value(
+                        temp,
+                        function->return_type,
+                        operand_stack,
+                        type_stack
+                    );
+
+                    result_type = function->return_type;
+                }
+            }
+        }
+    }
+
+    /*
+     * Restaurar el contexto anterior.
+     */
+    semantic_context.function_call_stack = context->previous;
+
+    free(context);
+
+    /*
+     * Si hubo un error, dejamos un resultado de error
+     * para mantener balanceadas las pilas de expresiones.
+     *
+     * Las funciones void no dejan resultado en las pilas.
+     */
+    if (result_type == TYPE_ERROR) {
+
+        push_expression_value(
+            "ERROR",
+            TYPE_ERROR,
+            operand_stack,
+            type_stack
+        );
+    }
+
+    return result_type;
+}
+
+void emit_endproc(QuadrupleList *quadruples) {
+    quadruples_add(quadruples,"ENDPROC","-","-","-");
+}
+

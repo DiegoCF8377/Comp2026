@@ -6,10 +6,11 @@
 #include "stack.h"
 #include "quadruples.h"
 #include "Hash.h"
-
+#include "memory_manager.h"
 /* Una variable */
 typedef struct {
     int type;
+    int address;
 } Variable;
 
 /* Lista temporal de identificadores */
@@ -17,21 +18,44 @@ typedef struct IdList {
     char *name;
     struct IdList *next;
 } IdList;
+typedef struct ParamNode {
+    char *name;
+    int type;
+    int address;
+
+    struct ParamNode *next;
+} ParamNode;
 
 /* Una función */
 typedef struct {
+    char *name;
+
     int return_type;
     struct hashMap variables;
     int registered;
+    int start_quad;
+    int param_count;
+    ParamNode *parameters;
 } Function;
+
+typedef struct {
+    int type;
+    int address;
+} Constant;
+
+typedef struct FunctionCallContext {
+    Function *function;
+    int next_parameter;
+    struct FunctionCallContext *previous;
+} FunctionCallContext;
 
 /* Contexto semántico */
 typedef struct {
     struct hashMap global_variables;
     struct hashMap functions;
-
+    struct hashMap constants;
     Function *current_function;
-
+    FunctionCallContext *function_call_stack;
     int semantic_errors;
 } SemanticContext;
 
@@ -123,5 +147,23 @@ void discard_expression(
     Stack *operand_stack,
     Stack *type_stack
 );
+int get_variable_address(const char *name);
+int get_constant_address(const char *value, int type);
 
+void begin_function_call(
+    const char *name,
+    QuadrupleList *quadruples
+);
+void emit_function_parameter(
+    QuadrupleList *quadruples,
+    Stack *operand_stack,
+    Stack *type_stack
+);
+
+int finish_function_call(
+    QuadrupleList *quadruples,
+    Stack *operand_stack,
+    Stack *type_stack
+);
+void emit_endproc(QuadrupleList *quadruples);
 #endif

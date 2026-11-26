@@ -4,6 +4,7 @@
 struct node {
     char* key;
     void* value;
+    int* memory;
     struct node* next;
 };
 

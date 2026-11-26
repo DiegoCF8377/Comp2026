@@ -45,7 +45,7 @@
 extern int yydebug;
 #endif
 /* "%code requires" blocks.  */
-#line 28 "PatitoParser.y"
+#line 106 "PatitoParser.y"
 
     #include "semantic_structures.h"
 
@@ -105,7 +105,7 @@ extern int yydebug;
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 union YYSTYPE
 {
-#line 79 "PatitoParser.y"
+#line 157 "PatitoParser.y"
 
     char *str;
     int type;

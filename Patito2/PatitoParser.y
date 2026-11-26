@@ -15,7 +15,7 @@ Stack type_stack;
 QuadrupleList quadruples;
 static int temp_counter = 0;
 
-
+PendingJumps pending_jumps;
 
 
 void yyerror(const char *s);
@@ -23,6 +23,84 @@ int yylex(void);
 
 extern FILE *yyin;
 extern int yylineno;
+
+
+static void generate_conditional_jump(
+    int expression_type,
+    bool jump_if_false
+) {
+    validate_condition(expression_type);
+
+    char *condition_operand = NULL;
+    int condition_type;
+
+    if (!pop_expression_value(
+        &condition_operand,
+        &condition_type,
+        &operand_stack,
+        &type_stack
+    )) {
+        return;
+    }
+
+    if (jump_if_false) {
+        add_gotoF(&quadruples, condition_operand);
+    } else {
+        add_gotoV(&quadruples, condition_operand);
+    }
+
+    // Guardar el índice del cuádruplo recién generado.
+    push_current_position(
+        &pending_jumps,
+        &quadruples,
+        -1
+    );
+
+    free(condition_operand);
+}
+
+static void finish_while_cycle(void) {
+
+    // Guardar posición donde se generará el GOTO.
+    size_t goto_position = get_current_position(&quadruples);
+
+    // Generar salto incondicional.
+    add_goto(&quadruples);
+
+    // Resolver GOTOF.
+    // Su destino será el siguiente cuádruplo.
+    fill_quadruplePQ(
+        &pending_jumps,
+        &quadruples
+    );
+
+    // Recuperar inicio del ciclo.
+    size_t loop_start;
+
+    if (!pending_jumps_pop(
+        &pending_jumps,
+        &loop_start
+    )) {
+        fprintf(stderr, "Error: missing loop start position.\n");
+        return;
+    }
+
+    // Actualizar destino del GOTO para regresar al inicio.
+    char destination[32];
+
+    snprintf(
+        destination,
+        sizeof(destination),
+        "%zu",
+        loop_start
+    );
+
+    quadruples_set_result(
+        &quadruples,
+        goto_position,
+        destination
+    );
+}
 %}
 
 %code requires {
@@ -90,10 +168,15 @@ extern int yylineno;
 %destructor { free($$); } <str>
 %destructor { idlist_destroy($$); } <ids>
 %%
-PROGRAMA : Tprogram id semicolon VarsOpcional ProgramaFuncs Tmain BODY Tend
+PROGRAMA : {add_goto(&quadruples); 
+            push_current_position(
+              &pending_jumps,
+              &quadruples,
+              -1);} 
+              Tprogram id semicolon VarsOpcional ProgramaFuncs {fill_quadruplePQ(&pending_jumps,&quadruples);} Tmain BODY Tend
     {
-        printf("Function name: %s\n", $2);
-        free($2);
+        printf("Function name: %s\n", $3);
+        free($3);
     }
 ;
 
@@ -134,17 +217,23 @@ ASSIGN
 
           if (pop_expression_value(&expression_operand, &expression_type,&operand_stack,&type_stack)) {
 
-              validate_assignment($1, expression_type);
+                validate_assignment($1, expression_type);
 
-              quadruples_add(
-                  &quadruples,
-                  "=",
-                  expression_operand,
-                  "-",
-                  $1
-              );
+                int address = get_variable_address($1);
 
-              free(expression_operand);
+                char address_str[32];
+
+                snprintf(address_str, sizeof(address_str), "%d", address);
+
+                quadruples_add(
+                    &quadruples,
+                    "=",
+                    expression_operand,
+                    "-",
+                    address_str
+                );
+
+                free(expression_operand);
           }
 
           free($1);
@@ -155,7 +244,32 @@ ASSIGN
 CTE
     : cte_int
       {
-          push_expression_value($1, Tint,&operand_stack,&type_stack);
+          /*
+           * Obtener la dirección virtual de la constante.
+           */
+          int address = get_constant_address($1, Tint);
+
+          char address_str[32];
+
+          /*
+           * Convertir la dirección a string.
+           */
+          snprintf(
+              address_str,
+              sizeof(address_str),
+              "%d",
+              address
+          );
+
+          /*
+           * Guardar dirección y tipo en las pilas.
+           */
+          push_expression_value(
+              address_str,
+              Tint,
+              &operand_stack,
+              &type_stack
+          );
 
           $$ = Tint;
 
@@ -163,8 +277,33 @@ CTE
       }
 
     | cte_float
-      {
-          push_expression_value($1, Tfloat,&operand_stack,&type_stack);
+ {
+          /*
+           * Obtener la dirección virtual de la constante.
+           */
+          int address = get_constant_address($1, Tfloat);
+
+          char address_str[32];
+
+          /*
+           * Convertir la dirección a string.
+           */
+          snprintf(
+              address_str,
+              sizeof(address_str),
+              "%d",
+              address
+          );
+
+          /*
+           * Guardar dirección y tipo en las pilas.
+           */
+          push_expression_value(
+              address_str,
+              Tfloat,
+              &operand_stack,
+              &type_stack
+          );
 
           $$ = Tfloat;
 
@@ -249,9 +388,18 @@ TERMINO
     ;
 
 InnerF_CALL
-    : id lparen FCallInitial rparen
+    : id lparen
       {
-          $$ = get_function_return_type($1);
+          begin_function_call($1,&quadruples);
+      }
+      FCallInitial rparen
+      {
+          $$ = finish_function_call(
+              &quadruples,
+              &operand_stack,
+              &type_stack
+          );
+
           free($1);
       }
     ;
@@ -263,7 +411,17 @@ FCallInitial
     | %empty
     ;
 
-FCallContinuation : EXPRESION FCallMultiple;
+FCallContinuation
+    : EXPRESION
+      {
+          emit_function_parameter(
+              &quadruples,
+              &operand_stack,
+              &type_stack
+          );
+      }
+      FCallMultiple
+    ;
 
 FCallMultiple
     : comma FCallContinuation
@@ -295,17 +453,23 @@ RETURN
 READ
     : Tread lparen id rparen semicolon
       {
-          validate_read($3);
+            validate_read($3);
 
-          quadruples_add(
-              &quadruples,
-              "READ",
-              "-",
-              "-",
-              $3
-          );
+            int address = get_variable_address($3);
 
-          free($3);
+            char address_str[32];
+
+            snprintf(address_str, sizeof(address_str), "%d", address);
+
+            quadruples_add(
+                &quadruples,
+                "READ",
+                "-",
+                "-",
+                address_str
+                );
+
+            free($3);
       }
     ;
 
@@ -389,29 +553,127 @@ PrintContenidoContinuacion
     ;
 
 CYCLE
-    : Twhile lparen EXPRESION rparen Tdo STATEMENT semicolon
+    : Twhile
+      {push_current_position(&pending_jumps,&quadruples,0);}
+      lparen EXPRESION rparen
       {
-          validate_condition($3);
-          discard_expression(&operand_stack,&type_stack);
+          // 2. Generar GOTOF y guardar posición pendiente.
+          generate_conditional_jump($4, true);
       }
-    | Tdo STATEMENT Twhile lparen EXPRESION rparen  semicolon
+      Tdo STATEMENT
       {
-          validate_condition($5);
-          discard_expression(&operand_stack,&type_stack);
+          // 3. Regresar al inicio y resolver salida.
+          finish_while_cycle();
       }
+      semicolon
+
+    | Tdo
+      {
+          // Guardar inicio del ciclo DO-WHILE.
+          push_current_position(
+              &pending_jumps,
+              &quadruples,
+              0
+          );
+      }
+      STATEMENT Twhile lparen EXPRESION rparen
+      {
+          // Evaluar condición al final del ciclo.
+          validate_condition($6);
+
+          char *condition_operand = NULL;
+          int condition_type;
+
+          if (pop_expression_value(
+              &condition_operand,
+              &condition_type,
+              &operand_stack,
+              &type_stack
+          )) {
+
+              size_t loop_start;
+
+              if (pending_jumps_pop(
+                  &pending_jumps,
+                  &loop_start
+              )) {
+
+                  size_t jump_position = add_gotoV(
+                      &quadruples,
+                      condition_operand
+                  );
+
+                  char destination[32];
+
+                  snprintf(
+                      destination,
+                      sizeof(destination),
+                      "%zu",
+                      loop_start
+                  );
+
+                  quadruples_set_result(
+                      &quadruples,
+                      jump_position,
+                      destination
+                  );
+              }
+
+              free(condition_operand);
+          }
+      }
+      semicolon
     ;
 
 CONDITION
-    : Tif lparen EXPRESION rparen STATEMENT ConditionElse semicolon
+    : Tif lparen EXPRESION rparen
       {
-          validate_condition($3);
-          discard_expression(&operand_stack,&type_stack);
+          generate_conditional_jump($3, true);
       }
+      STATEMENT
+      ConditionElse
+      semicolon
     ;
 
 ConditionElse
-    : Telse STATEMENT
+    : Telse
+      {
+          // Generar salto para evitar ejecutar el ELSE.
+          add_goto(&quadruples);
+          // Resolver GOTOF: destino = inicio del ELSE.
+          fill_quadruplePQ(
+              &pending_jumps,
+              &quadruples
+          );
+
+
+
+          push_current_position(
+              &pending_jumps,
+              &quadruples,
+              -1
+          );
+
+
+      }
+      STATEMENT
+      {
+          // Resolver GOTO: destino = final del IF-ELSE.
+          fill_quadruplePQ(
+              &pending_jumps,
+              &quadruples
+          );
+      }
+
     | %empty
+      {
+          // IF sin ELSE:
+          // Resolver GOTOF al siguiente cuádruplo.
+          fill_quadruplePQ(
+              &pending_jumps,
+              &quadruples
+          );
+      }
     ;
 
 FACTOR
@@ -450,10 +712,26 @@ FactorStart
 
 FactorContinuacion
     : id
-      {
+ {
           int variable_type = get_variable_type($1);
 
-          push_expression_value($1, variable_type,&operand_stack,&type_stack);
+          int address = get_variable_address($1);
+
+          char address_str[32];
+
+          snprintf(
+              address_str,
+              sizeof(address_str),
+              "%d",
+              address
+          );
+
+          push_expression_value(
+              address_str,
+              variable_type,
+              &operand_stack,
+              &type_stack
+          );
 
           $$ = variable_type;
 
@@ -473,12 +751,26 @@ FUNCS
           free($2);
       }
       lparen FuncsIDsOpcional rparen
-      lbracket VarsOpcional BODY rbracket semicolon
+      lbracket VarsOpcional
+      {
+          /*
+           * Guardar el índice del primer cuádruplo
+           * del cuerpo de la función.
+           */
+          if (semantic_context.current_function != NULL) {
+
+              semantic_context.current_function->start_quad =
+                  (int)get_current_position(&quadruples);
+          }
+      }
+      BODY
+      {emit_endproc(&quadruples);}
+      rbracket semicolon
       {
           finish_function();
       }
     ;
-
+    
 FuncsType
     : Tvoid
       {
@@ -542,6 +834,8 @@ int main(int argc, char **argv) {
 
     quadruples_init(&quadruples, 100);
 
+    pending_jumps_init(&pending_jumps, 20);
+
     init_semantic_cube();
     init_semantic_context();
 
@@ -566,6 +860,8 @@ int main(int argc, char **argv) {
     stack_destroy(&operand_stack);
     stack_destroy(&type_stack);
 
+    pending_jumps_destroy(&pending_jumps);
+    
     quadruples_destroy(&quadruples);
     
     return (result != 0 || semantic_context.semantic_errors > 0);

@@ -1,13 +1,25 @@
 program testProgram;
 
-var a , b , c : int;
+var a , b , c : int; result : int;
+int multiply(PA : int, PB : int) [{
+    return PA * PB;
+}];
+    
+int sum(PA : int, PB : int) [{
+    return PA + PB;
+}];
+    
+void funcionPatito ( param1 : int, param2 : float)[
+    var A , B , C : float;
 
-void funcionPatito ( param1 : int, param2 : float)[{
+{
+    
+    C = 0.8 * -1.2;
     print( param1 > param2);
 }];
 
 main{
-    print("Hola Patito");
+    result = sum(10, multiply(2, 3));
 }
 
 end

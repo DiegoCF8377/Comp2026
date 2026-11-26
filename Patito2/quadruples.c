@@ -26,7 +26,7 @@ static bool copy_field(
 
 
 // Llenar cuádruplo
-static bool fill_quadruple(
+bool fill_quadruple(
     Quadruple *quad,
     const char *operator,
     const char *operand1,
@@ -263,4 +263,214 @@ void quadruples_print(
             q->result
         );
     }
+}
+
+// ==========================================
+// Pending Jumps
+// ==========================================
+
+bool pending_jumps_init(
+    PendingJumps *stack,
+    size_t initial_capacity
+) {
+
+    if (stack == NULL)
+        return false;
+
+    if (initial_capacity == 0)
+        initial_capacity = 16;
+
+    stack->items = malloc(
+        initial_capacity * sizeof(size_t)
+    );
+
+    if (stack->items == NULL) {
+        stack->count = 0;
+        stack->capacity = 0;
+        return false;
+    }
+
+    stack->count = 0;
+    stack->capacity = initial_capacity;
+
+    return true;
+}
+
+
+void pending_jumps_destroy(PendingJumps *stack) {
+
+    if (stack == NULL)
+        return;
+
+    free(stack->items);
+
+    stack->items = NULL;
+    stack->count = 0;
+    stack->capacity = 0;
+}
+
+
+static bool pending_jumps_grow(PendingJumps *stack) {
+
+    size_t new_capacity =
+        stack->capacity == 0 ? 16 : stack->capacity * 2;
+
+    if (new_capacity < stack->capacity)
+        return false;
+
+    size_t *new_items = realloc(
+        stack->items,
+        new_capacity * sizeof(size_t)
+    );
+
+    if (new_items == NULL)
+        return false;
+
+    stack->items = new_items;
+    stack->capacity = new_capacity;
+
+    return true;
+}
+
+
+bool pending_jumps_push(
+    PendingJumps *stack,
+    size_t position
+) {
+
+    if (stack == NULL)
+        return false;
+
+    if (stack->count == stack->capacity) {
+
+        if (!pending_jumps_grow(stack))
+            return false;
+    }
+
+    stack->items[stack->count++] = position;
+
+    return true;
+}
+
+
+bool pending_jumps_pop(
+    PendingJumps *stack,
+    size_t *position
+) {
+
+    if (stack == NULL || position == NULL || stack->count == 0)
+        return false;
+
+    *position = stack->items[--stack->count];
+
+    return true;
+}
+
+
+bool pending_jumps_is_empty(const PendingJumps *stack) {
+
+    return stack == NULL || stack->count == 0;
+}
+
+size_t get_current_position(const QuadrupleList *list) {
+
+    return quadruples_count(list);
+}
+
+size_t add_gotoF(
+    QuadrupleList *list,
+    const char *condition
+) {
+
+    return quadruples_add(
+        list,
+        "GOTOF",
+        condition,
+        "-",
+        "-1"
+    );
+}
+
+
+size_t add_gotoV(
+    QuadrupleList *list,
+    const char *condition
+) {
+
+    return quadruples_add(
+        list,
+        "GOTOV",
+        condition,
+        "-",
+        "-1"
+    );
+}
+
+
+size_t add_goto(QuadrupleList *list) {
+
+    return quadruples_add(
+        list,
+        "GOTO",
+        "-",
+        "-",
+        "-1"
+    );
+}
+
+bool push_current_position(
+    PendingJumps *stack,
+    const QuadrupleList *list,
+    int difference
+) {
+
+    if (stack == NULL || list == NULL)
+        return false;
+
+    size_t current = get_current_position(list);
+
+    // Validar que la posición resultante no sea negativa.
+    if (difference < 0 && current < (size_t)(-difference))
+        return false;
+
+    // Validar overflow para diferencias positivas.
+    if (difference > 0 &&
+        current > SIZE_MAX - (size_t)difference)
+        return false;
+
+    size_t position = current + difference;
+
+    return pending_jumps_push(stack, position);
+}
+
+bool fill_quadruplePQ(
+    PendingJumps *stack,
+    QuadrupleList *list
+) {
+
+    if (stack == NULL || list == NULL)
+        return false;
+
+    size_t pending_position;
+
+    if (!pending_jumps_pop(stack, &pending_position))
+        return false;
+
+    if (pending_position >= list->count)
+        return false;
+
+    char destination[32];
+
+    snprintf(
+        destination,
+        sizeof(destination),
+        "%zu",
+        get_current_position(list)
+    );
+
+    return quadruples_set_result(
+        list,
+        pending_position,
+        destination
+    );
 }
