@@ -699,11 +699,11 @@ static const yytype_int16 yyrline[] =
      333,   334,   340,   339,   349,   348,   357,   367,   366,   376,
      375,   384,   392,   391,   407,   410,   411,   416,   415,   427,
      428,   432,   454,   478,   479,   483,   488,   487,   494,   502,
-     507,   514,   519,   525,   530,   529,   536,   535,   551,   552,
-     557,   566,   571,   556,   578,   587,   577,   637,   636,   647,
-     646,   675,   687,   692,   697,   704,   709,   714,   721,   748,
-     756,   762,   774,   755,   787,   792,   799,   800,   805,   804,
-     813,   814
+     507,   514,   519,   525,   529,   528,   539,   538,   568,   569,
+     574,   576,   581,   573,   588,   597,   587,   647,   646,   657,
+     656,   685,   697,   702,   707,   714,   719,   724,   731,   758,
+     766,   772,   784,   765,   792,   797,   804,   805,   810,   809,
+     818,   819
 };
 #endif
 
@@ -1734,7 +1734,7 @@ yyreduce:
 
                 quadruples_add(
                     &quadruples,
-                    "=",
+                    "1",//=
                     expression_operand,
                     "-",
                     address_str
@@ -1947,7 +1947,7 @@ yyreduce:
 
               quadruples_add(
                   &quadruples,
-                  "RETURN",
+                  "15",//Return
                   operand,
                   "-",
                   "-"
@@ -1972,7 +1972,7 @@ yyreduce:
 
             quadruples_add(
                 &quadruples,
-                "READ",
+                "19",//READ
                 "-",
                 "-",
                 address_str
@@ -2034,62 +2034,73 @@ yyreduce:
     break;
 
   case 64: /* $@14: %empty  */
-#line 530 "PatitoParser.y"
+#line 529 "PatitoParser.y"
       {
-          emit_print(&quadruples,&operand_stack,&type_stack);
+          emit_print(
+              &quadruples,
+              &operand_stack,
+              &type_stack
+          );
       }
-#line 2042 "PatitoParser.tab.c"
+#line 2046 "PatitoParser.tab.c"
     break;
 
   case 66: /* $@15: %empty  */
-#line 536 "PatitoParser.y"
+#line 539 "PatitoParser.y"
       {
+          // Obtener direccion virtual del string.
+          int address = get_string_constant_address((yyvsp[0].str));
+
+          char address_str[32];
+
+          snprintf(
+              address_str,
+              sizeof(address_str),
+              "%d",
+              address
+          );
+
+          // Generar cuádruplo PRINT.
           quadruples_add(
               &quadruples,
-              "PRINT",
-              (yyvsp[0].str),
+              "20",//PRINT
+              address_str,
               "-",
               "-"
           );
 
           free((yyvsp[0].str));
+
       }
-#line 2058 "PatitoParser.tab.c"
+#line 2076 "PatitoParser.tab.c"
     break;
 
   case 70: /* $@16: %empty  */
-#line 557 "PatitoParser.y"
-      {
-          // 1. Guardar inicio del ciclo.
-          push_current_position(
-              &pending_jumps,
-              &quadruples,
-              0
-          );
-      }
-#line 2071 "PatitoParser.tab.c"
+#line 574 "PatitoParser.y"
+      {push_current_position(&pending_jumps,&quadruples,0);}
+#line 2082 "PatitoParser.tab.c"
     break;
 
   case 71: /* $@17: %empty  */
-#line 566 "PatitoParser.y"
+#line 576 "PatitoParser.y"
       {
           // 2. Generar GOTOF y guardar posición pendiente.
           generate_conditional_jump((yyvsp[-1].type), true);
       }
-#line 2080 "PatitoParser.tab.c"
+#line 2091 "PatitoParser.tab.c"
     break;
 
   case 72: /* $@18: %empty  */
-#line 571 "PatitoParser.y"
+#line 581 "PatitoParser.y"
       {
           // 3. Regresar al inicio y resolver salida.
           finish_while_cycle();
       }
-#line 2089 "PatitoParser.tab.c"
+#line 2100 "PatitoParser.tab.c"
     break;
 
   case 74: /* $@19: %empty  */
-#line 578 "PatitoParser.y"
+#line 588 "PatitoParser.y"
       {
           // Guardar inicio del ciclo DO-WHILE.
           push_current_position(
@@ -2098,11 +2109,11 @@ yyreduce:
               0
           );
       }
-#line 2102 "PatitoParser.tab.c"
+#line 2113 "PatitoParser.tab.c"
     break;
 
   case 75: /* $@20: %empty  */
-#line 587 "PatitoParser.y"
+#line 597 "PatitoParser.y"
       {
           // Evaluar condición al final del ciclo.
           validate_condition((yyvsp[-1].type));
@@ -2148,19 +2159,19 @@ yyreduce:
               free(condition_operand);
           }
       }
-#line 2152 "PatitoParser.tab.c"
+#line 2163 "PatitoParser.tab.c"
     break;
 
   case 77: /* $@21: %empty  */
-#line 637 "PatitoParser.y"
+#line 647 "PatitoParser.y"
       {
           generate_conditional_jump((yyvsp[-1].type), true);
       }
-#line 2160 "PatitoParser.tab.c"
+#line 2171 "PatitoParser.tab.c"
     break;
 
   case 79: /* $@22: %empty  */
-#line 647 "PatitoParser.y"
+#line 657 "PatitoParser.y"
       {
           // Generar salto para evitar ejecutar el ELSE.
           add_goto(&quadruples);
@@ -2180,11 +2191,11 @@ yyreduce:
 
 
       }
-#line 2184 "PatitoParser.tab.c"
+#line 2195 "PatitoParser.tab.c"
     break;
 
   case 80: /* ConditionElse: Telse $@22 STATEMENT  */
-#line 667 "PatitoParser.y"
+#line 677 "PatitoParser.y"
       {
           // Resolver GOTO: destino = final del IF-ELSE.
           fill_quadruplePQ(
@@ -2192,11 +2203,11 @@ yyreduce:
               &quadruples
           );
       }
-#line 2196 "PatitoParser.tab.c"
+#line 2207 "PatitoParser.tab.c"
     break;
 
   case 81: /* ConditionElse: %empty  */
-#line 676 "PatitoParser.y"
+#line 686 "PatitoParser.y"
       {
           // IF sin ELSE:
           // Resolver GOTOF al siguiente cuádruplo.
@@ -2205,59 +2216,59 @@ yyreduce:
               &quadruples
           );
       }
-#line 2209 "PatitoParser.tab.c"
+#line 2220 "PatitoParser.tab.c"
     break;
 
   case 82: /* FACTOR: lparen EXPRESION rparen  */
-#line 688 "PatitoParser.y"
+#line 698 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[-1].type);
       }
-#line 2217 "PatitoParser.tab.c"
+#line 2228 "PatitoParser.tab.c"
     break;
 
   case 83: /* FACTOR: InnerF_CALL  */
-#line 693 "PatitoParser.y"
+#line 703 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2225 "PatitoParser.tab.c"
+#line 2236 "PatitoParser.tab.c"
     break;
 
   case 84: /* FACTOR: FactorStart  */
-#line 698 "PatitoParser.y"
+#line 708 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2233 "PatitoParser.tab.c"
+#line 2244 "PatitoParser.tab.c"
     break;
 
   case 85: /* FactorStart: FactorContinuacion  */
-#line 705 "PatitoParser.y"
+#line 715 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2241 "PatitoParser.tab.c"
+#line 2252 "PatitoParser.tab.c"
     break;
 
   case 86: /* FactorStart: plus FactorContinuacion  */
-#line 710 "PatitoParser.y"
+#line 720 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2249 "PatitoParser.tab.c"
+#line 2260 "PatitoParser.tab.c"
     break;
 
   case 87: /* FactorStart: minus FactorContinuacion  */
-#line 715 "PatitoParser.y"
+#line 725 "PatitoParser.y"
       {
           (yyval.type) = apply_unary_minus(&quadruples,&operand_stack,&type_stack,&temp_counter);
       }
-#line 2257 "PatitoParser.tab.c"
+#line 2268 "PatitoParser.tab.c"
     break;
 
   case 88: /* FactorContinuacion: id  */
-#line 722 "PatitoParser.y"
+#line 732 "PatitoParser.y"
  {
           int variable_type = get_variable_type((yyvsp[0].str));
 
@@ -2283,28 +2294,28 @@ yyreduce:
 
           free((yyvsp[0].str));
       }
-#line 2287 "PatitoParser.tab.c"
+#line 2298 "PatitoParser.tab.c"
     break;
 
   case 89: /* FactorContinuacion: CTE  */
-#line 749 "PatitoParser.y"
+#line 759 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2295 "PatitoParser.tab.c"
+#line 2306 "PatitoParser.tab.c"
     break;
 
   case 90: /* $@23: %empty  */
-#line 756 "PatitoParser.y"
+#line 766 "PatitoParser.y"
       {
           begin_function((yyvsp[0].str), (yyvsp[-1].type));
           free((yyvsp[0].str));
       }
-#line 2304 "PatitoParser.tab.c"
+#line 2315 "PatitoParser.tab.c"
     break;
 
   case 91: /* $@24: %empty  */
-#line 762 "PatitoParser.y"
+#line 772 "PatitoParser.y"
       {
           /*
            * Guardar el índice del primer cuádruplo
@@ -2316,55 +2327,50 @@ yyreduce:
                   (int)get_current_position(&quadruples);
           }
       }
-#line 2320 "PatitoParser.tab.c"
-    break;
-
-  case 92: /* $@25: %empty  */
-#line 774 "PatitoParser.y"
-      {
-          /*
-           * Agregar ENDPROC al finalizar el cuerpo.
-           */
-          emit_endproc(&quadruples);
-      }
 #line 2331 "PatitoParser.tab.c"
     break;
 
+  case 92: /* $@25: %empty  */
+#line 784 "PatitoParser.y"
+      {emit_endproc(&quadruples);}
+#line 2337 "PatitoParser.tab.c"
+    break;
+
   case 93: /* FUNCS: FuncsType id $@23 lparen FuncsIDsOpcional rparen lbracket VarsOpcional $@24 BODY $@25 rbracket semicolon  */
-#line 781 "PatitoParser.y"
+#line 786 "PatitoParser.y"
       {
           finish_function();
       }
-#line 2339 "PatitoParser.tab.c"
+#line 2345 "PatitoParser.tab.c"
     break;
 
   case 94: /* FuncsType: Tvoid  */
-#line 788 "PatitoParser.y"
+#line 793 "PatitoParser.y"
       {
           (yyval.type) = Tvoid;
       }
-#line 2347 "PatitoParser.tab.c"
+#line 2353 "PatitoParser.tab.c"
     break;
 
   case 95: /* FuncsType: TYPE  */
-#line 793 "PatitoParser.y"
+#line 798 "PatitoParser.y"
       {
           (yyval.type) = (yyvsp[0].type);
       }
-#line 2355 "PatitoParser.tab.c"
+#line 2361 "PatitoParser.tab.c"
     break;
 
   case 98: /* $@26: %empty  */
-#line 805 "PatitoParser.y"
+#line 810 "PatitoParser.y"
       {
           declare_parameter((yyvsp[-2].str), (yyvsp[0].type));
           free((yyvsp[-2].str));
       }
-#line 2364 "PatitoParser.tab.c"
+#line 2370 "PatitoParser.tab.c"
     break;
 
 
-#line 2368 "PatitoParser.tab.c"
+#line 2374 "PatitoParser.tab.c"
 
       default: break;
     }
@@ -2588,7 +2594,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 817 "PatitoParser.y"
+#line 822 "PatitoParser.y"
 
 
 void yyerror(const char *s) {
@@ -2639,8 +2645,19 @@ int main(int argc, char **argv) {
     }
 
     fclose(input);
-    printf("\nGENERATED QUADRUPLES:\n");
 
+    FILE *output = fopen("compiler_output.txt", "w");
+
+    if (output == NULL) {
+        perror("Error al crear el archivo");
+        return EXIT_FAILURE;
+    }
+    print_constant_table(output);
+    quadruples_print(&quadruples, output);
+
+    fclose(output);
+    
+    printf("\nGENERATED QUADRUPLES:\n");
     quadruples_print(&quadruples, stdout);
 
     stack_destroy(&operator_stack);

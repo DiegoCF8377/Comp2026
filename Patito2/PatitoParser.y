@@ -227,7 +227,7 @@ ASSIGN
 
                 quadruples_add(
                     &quadruples,
-                    "=",
+                    "1",//=
                     expression_operand,
                     "-",
                     address_str
@@ -439,7 +439,7 @@ RETURN
 
               quadruples_add(
                   &quadruples,
-                  "RETURN",
+                  "15",//Return
                   operand,
                   "-",
                   "-"
@@ -463,7 +463,7 @@ READ
 
             quadruples_add(
                 &quadruples,
-                "READ",
+                "19",//READ
                 "-",
                 "-",
                 address_str
@@ -524,25 +524,42 @@ TYPE
 PRINT
     : Tprint lparen PrintContenido rparen semicolon
     ;
-
 PrintContenido
     : EXPRESION
       {
-          emit_print(&quadruples,&operand_stack,&type_stack);
+          emit_print(
+              &quadruples,
+              &operand_stack,
+              &type_stack
+          );
       }
       PrintContenidoContinuacion
 
     | cte_string
       {
+          // Obtener direccion virtual del string.
+          int address = get_string_constant_address($1);
+
+          char address_str[32];
+
+          snprintf(
+              address_str,
+              sizeof(address_str),
+              "%d",
+              address
+          );
+
+          // Generar cuádruplo PRINT.
           quadruples_add(
               &quadruples,
-              "PRINT",
-              $1,
+              "20",//PRINT
+              address_str,
               "-",
               "-"
           );
 
           free($1);
+
       }
       PrintContenidoContinuacion
     ;
@@ -852,8 +869,19 @@ int main(int argc, char **argv) {
     }
 
     fclose(input);
-    printf("\nGENERATED QUADRUPLES:\n");
 
+    FILE *output = fopen("compiler_output.txt", "w");
+
+    if (output == NULL) {
+        perror("Error al crear el archivo");
+        return EXIT_FAILURE;
+    }
+    print_constant_table(output);
+    quadruples_print(&quadruples, output);
+
+    fclose(output);
+    
+    printf("\nGENERATED QUADRUPLES:\n");
     quadruples_print(&quadruples, stdout);
 
     stack_destroy(&operator_stack);

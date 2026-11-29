@@ -384,7 +384,7 @@ size_t add_gotoF(
 
     return quadruples_add(
         list,
-        "GOTOF",
+        "12",//GOTOF
         condition,
         "-",
         "-1"
@@ -399,7 +399,7 @@ size_t add_gotoV(
 
     return quadruples_add(
         list,
-        "GOTOV",
+        "13",//GOTOV
         condition,
         "-",
         "-1"
@@ -411,7 +411,7 @@ size_t add_goto(QuadrupleList *list) {
 
     return quadruples_add(
         list,
-        "GOTO",
+        "11",//GOTO
         "-",
         "-",
         "-1"

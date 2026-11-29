@@ -41,6 +41,7 @@ typedef struct {
 typedef struct {
     int type;
     int address;
+    char *value;
 } Constant;
 
 typedef struct FunctionCallContext {
@@ -166,4 +167,7 @@ int finish_function_call(
     Stack *type_stack
 );
 void emit_endproc(QuadrupleList *quadruples);
+
+int get_string_constant_address(const char *value);
+void print_constant_table(FILE *output);
 #endif

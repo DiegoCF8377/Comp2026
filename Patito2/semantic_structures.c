@@ -433,15 +433,15 @@ int get_function_return_type(const char *name) {
 /* Convierte los tokens de operadores a su representación textual. */
 static const char *operator_to_string(int token) {
     switch (token) {
-        case plus:      return "+";
-        case minus:     return "-";
-        case mult:      return "*";
-        case divi:      return "/";
-        case gt:        return ">";
-        case lt:        return "<";
-        case eq:        return "==";
-        case ne:        return "!=";
-        case assign_op: return "=";
+        case plus:      return "2";//return "+";
+        case minus:     return "3";//return "-";
+        case mult:      return "4";//return "*";
+        case divi:      return "5";//return "/";
+        case gt:        return "8";//return ">";
+        case lt:        return "7";//return "<";
+        case eq:        return "9";//return "==";
+        case ne:        return "10";//return "!=";
+        case assign_op: return "1";//return "=";
         default:        return "?";
     }
 }
@@ -613,7 +613,7 @@ int apply_unary_minus(QuadrupleList *quadruples,Stack *operand_stack, Stack *typ
 
     quadruples_add(
         quadruples,
-        "NEG",
+        "6",//NEG
         operand,
         "-",
         result_temp
@@ -636,7 +636,7 @@ void emit_print(QuadrupleList *quadruples,Stack *operand_stack, Stack *type_stac
 
     quadruples_add(
         quadruples,
-        "PRINT",
+        "20",//PRINT
         operand,
         "-",
         "-"
@@ -676,7 +676,7 @@ void emit_return(
      */
     quadruples_add(
         quadruples,
-        "RETURN",
+        "15",//RETURN
         operand,
         "-",
         "-"
@@ -706,18 +706,13 @@ int get_variable_address(const char *name) {
 
     return variable->address;
 }
-
 int get_constant_address(const char *value, int type) {
 
     if (value == NULL) {
-        semantic_error("Constante inválida", "NULL");
+        semantic_error("Constante invalida", "NULL");
         return -1;
     }
 
-    /*
-     * 1. Convertir el tipo del parser
-     *    al tipo del Memory Manager.
-     */
     DataType data_type = convert_data_type(type);
 
     if ((int)data_type < 0) {
@@ -725,38 +720,28 @@ int get_constant_address(const char *value, int type) {
         return -1;
     }
 
-     //2. Construir una llave única.
-     
-
-    char key[128];
+    // Construir llave unica.
+    char key[256];
 
     snprintf(
         key,
         sizeof(key),
-        "%s:%s",
-        (type == Tint) ? "INT" : "FLOAT",
+        "%d:%s",
+        type,
         value
     );
 
-    /*
-     * 3. Buscar si la constante ya existe.
-     */
-
+    // Buscar constante existente.
     Constant *constant = search(
         &semantic_context.constants,
         key
     );
 
     if (constant != NULL) {
-
-        /* La constante ya existe. */
         return constant->address;
     }
 
-    /*
-     * 4. Crear una nueva constante.
-     */
-
+    // Crear nueva constante.
     constant = malloc(sizeof(Constant));
 
     if (constant == NULL) {
@@ -766,10 +751,16 @@ int get_constant_address(const char *value, int type) {
 
     constant->type = type;
 
-    /*
-     * 5. Solicitar una dirección virtual.
-     */
+    // Guardar valor de la constante.
+    constant->value = strdup(value);
 
+    if (constant->value == NULL) {
+        free(constant);
+        perror("strdup");
+        exit(EXIT_FAILURE);
+    }
+
+    // Asignar direccion virtual.
     constant->address = allocate_memory(
         CONSTANT,
         data_type
@@ -777,6 +768,7 @@ int get_constant_address(const char *value, int type) {
 
     if (constant->address == -1) {
 
+        free(constant->value);
         free(constant);
 
         semantic_error(
@@ -787,23 +779,15 @@ int get_constant_address(const char *value, int type) {
         return -1;
     }
 
-    /*
-     * 6. Registrar la constante en el HashMap.
-     */
-
+    // Registrar en tabla de constantes.
     insert(
         &semantic_context.constants,
         key,
         constant
     );
 
-    /*
-     * 7. Regresar la dirección virtual.
-     */
-
     return constant->address;
 }
-
 void begin_function_call(
     const char *name,
     QuadrupleList *quadruples
@@ -838,7 +822,7 @@ void begin_function_call(
 
         quadruples_add(
             quadruples,
-            "ERA",
+            "16",//ERA
             name,
             "-",
             "-"
@@ -975,7 +959,7 @@ void emit_function_parameter(
      */
     quadruples_add(
         quadruples,
-        "PARAM",
+        "17",//PARAM
         argument,
         parameter_position,
         parameter_address
@@ -1041,7 +1025,7 @@ int finish_function_call(
 
                 quadruples_add(
                     quadruples,
-                    "GOSUB",
+                    "18",//GOSUB
                     function->name,
                     start_address,
                     "-"
@@ -1083,7 +1067,7 @@ int finish_function_call(
                      */
                     quadruples_add(
                         quadruples,
-                        "GOSUB",
+                        "18",//GOSUB
                         function->name,
                         start_address,
                         temp
@@ -1133,6 +1117,132 @@ int finish_function_call(
 }
 
 void emit_endproc(QuadrupleList *quadruples) {
-    quadruples_add(quadruples,"ENDPROC","-","-","-");
+    //ENDPROC
+    quadruples_add(quadruples,"14","-","-","-");
 }
 
+int get_string_constant_address(const char *value) {
+
+    if (value == NULL) {
+        semantic_error("String invalido", "NULL");
+        return -1;
+    }
+
+    char key[512];
+
+    snprintf(
+        key,
+        sizeof(key),
+        "STRING:%s",
+        value
+    );
+
+    // Buscar si ya existe.
+    Constant *constant = search(
+        &semantic_context.constants,
+        key
+    );
+
+    if (constant != NULL) {
+        return constant->address;
+    }
+
+    // Crear constante.
+    constant = malloc(sizeof(Constant));
+
+    if (constant == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    constant->type = cte_string;
+
+    constant->value = strdup(value);
+
+    if (constant->value == NULL) {
+        free(constant);
+        perror("strdup");
+        exit(EXIT_FAILURE);
+    }
+
+    /*
+     * Asignar direccion virtual para strings.
+     */
+
+    constant->address = allocate_memory(
+        CONSTANT,
+        TYPE_STRING
+    );
+
+    if (constant->address == -1) {
+
+        free(constant->value);
+        free(constant);
+
+        semantic_error(
+            "No se pudo asignar memoria al string",
+            value
+        );
+
+        return -1;
+    }
+
+    // Registrar en HashMap.
+    insert(
+        &semantic_context.constants,
+        key,
+        constant
+    );
+
+    return constant->address;
+}
+void print_constant_table(FILE *output) {
+    fprintf(output, "ADDRESS TABLE");
+    fprintf(output, "%-15s %-15s %-20s\n",
+           "ADDRESS",
+           "TYPE",
+           "VALUE");
+
+    fprintf(output, "--------------------------------------------\n");
+
+    struct hashMap *mp = &semantic_context.constants;
+
+    for (int i = 0; i < mp->capacity; i++) {
+
+        struct node *current = mp->arr[i];
+
+        while (current != NULL) {
+
+            Constant *constant = (Constant *)current->value;
+
+            char *type_name;
+
+            switch (constant->type) {
+
+                case Tint:
+                    type_name = "INT";
+                    break;
+
+                case Tfloat:
+                    type_name = "FLOAT";
+                    break;
+
+                case cte_string:
+                    type_name = "STRING";
+                    break;
+
+                default:
+                    type_name = "UNKNOWN";
+                    break;
+            }
+
+            fprintf(output, "%-15d %-15s %-20s\n",
+                   constant->address,
+                   type_name,
+                   constant->value);
+
+            current = current->next;
+        }
+    }
+
+}

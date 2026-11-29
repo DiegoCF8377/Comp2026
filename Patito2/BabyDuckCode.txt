@@ -1,27 +1,47 @@
 program testProgram;
 
-var a , b , c : int; result : int;
-int multiply(PA : int, PB : int) [{
-    return PA * PB;
-}];
-    
-int sum(PA : int, PB : int) [{
-    return PA + PB;
-}];
-    
-void funcionPatito ( param1 : int, param2 : float)[
-    var A , B , C : float;
+var a , b , c , d: int; result : int;
+
+int fibonacci_iterativo ( n : int)[
+    var A , B , C: int;
 {
-    
-    C = 0.8 * -1.2 * 81.1;
-    print( param1 > param2);
+    A = 0;
+    B = 1;
+    while(n>0)do[
+        n = n-1;
+        C = A + B;
+        A = B;
+        B = C;
+        
+        ];
+    return B;
+}];
+int fibonacci_recursivo( n : int)[
+{
+    if(n<0)[
+        return -1;
+    ];
+    if (n<2)[
+        return n;
+    ];
+    return fibonacci_recursivo(n - 1) + fibonacci_recursivo(n - 2);
 }];
 
+
 main{
-    result = sum(10, multiply(2, 3));
-    print(1);
-    funcionPatito(1,0.2*0.3*0.4*0.8);
-    funcionPatito(1,0.2);
+    do[
+        print("Ingrese a ");
+        read(a);
+        b = fibonacci_recursivo(a );
+        print("Fibonacci rec despues de a veces");
+        print(b);
+        c = fibonacci_iterativo(a - 1);
+        print("Fibonacci it despues de a veces");
+        print(c);
+        print("Continuar programa? (0 no | 1 sí)");
+        read(d);
+    ]while(d);
+
 }
 
 end
