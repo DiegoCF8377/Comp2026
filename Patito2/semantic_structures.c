@@ -823,7 +823,7 @@ void begin_function_call(
         quadruples_add(
             quadruples,
             "16",//ERA
-            name,
+            "-",//name,
             "-",
             "-"
         );
@@ -1026,7 +1026,7 @@ int finish_function_call(
                 quadruples_add(
                     quadruples,
                     "18",//GOSUB
-                    function->name,
+                    "-",//function->name,
                     start_address,
                     "-"
                 );
@@ -1068,7 +1068,7 @@ int finish_function_call(
                     quadruples_add(
                         quadruples,
                         "18",//GOSUB
-                        function->name,
+                        "-",//function->name,
                         start_address,
                         temp
                     );

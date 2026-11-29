@@ -1,6 +1,6 @@
 program testProgram;
 
-var a , b , c , d: int; result : int;
+var a , b , c , d, e , f: int; result : int;
 
 int fibonacci_iterativo ( n : int)[
     var A , B , C: int;
@@ -27,6 +27,31 @@ int fibonacci_recursivo( n : int)[
     return fibonacci_recursivo(n - 1) + fibonacci_recursivo(n - 2);
 }];
 
+int factorial_iterativo(n : int)[
+    var A : int;
+{
+    A = 1;
+
+    while(n > 1)do[
+        A = A * n;
+        n = n - 1;
+    ];
+
+    return A;
+}];
+
+int factorial_recursivo(n : int)[
+{
+    if(n < 0)[
+        return -1;
+    ];
+
+    if(n < 2)[
+        return 1;
+    ];
+
+    return n * factorial_recursivo(n - 1);
+}];
 
 main{
     do[
@@ -38,9 +63,19 @@ main{
         c = fibonacci_iterativo(a - 1);
         print("Fibonacci it despues de a veces");
         print(c);
+
+        e = factorial_recursivo(a);
+        print("Factorial recursivo de a");
+        print(e);
+        f = factorial_iterativo(a);
+        print("Factorial iterativo de a");
+        print(f);
+
         print("Continuar programa? (0 no | 1 sí)");
         read(d);
     ]while(d);
+    print("Prueba relaciones Aritmeticas");
+    print(2*5+3/6+8-(5*8/8))
 
 }
 
