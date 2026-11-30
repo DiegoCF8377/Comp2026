@@ -363,6 +363,6 @@ cargar_constantes("compiler_output.txt", memoria)
 #imprimir_memoria(memoria)
 print("\n PROGRAMA")
 ejecutar_cuadruplos(cuadruplos)
-#imprimir_memoria(memoria)
+imprimir_memoria(memoria)
 
 #./Patito BabyDuckCode.txt
